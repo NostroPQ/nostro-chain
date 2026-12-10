@@ -1,0 +1,60 @@
+#!/bin/sh
+# nostro: mine, run a node, use the wallet and watch the live screen on the Nostro testnet.
+#   nostro mine <address>     mine to an address (with no address: mine to your wallet, or make one first)
+#   nostro node [--public]    run a full node that helps the network, without mining (--public: others can connect; open port 4300)
+#   nostro wallet new         make a wallet (nostro wallet help lists the other wallet commands)
+#   nostro tx <id>            look up one payment and check both of its signatures
+#   nostro watch              the live screen of a node that's already running
+#   nostro version
+# Your chain is kept in ~/nostro/data and your wallet in ~/nostro/wallet.json, so an update never touches them.
+# If the node stops because of an error, it starts again by itself after 10 seconds. Ctrl+C stops it for good.
+HERE=$(cd "$(dirname "$0")" && pwd)
+# Installed, this script is in <home>/bin next to <home>/app. Otherwise the home is the nostro folder in your home.
+if [ -z "${NOSTRO_HOME:-}" ] && [ -f "$HERE/../app/chain/start.js" ]; then NOSTRO_HOME=$(cd "$HERE/.." && pwd); fi
+NOSTRO_HOME="${NOSTRO_HOME:-$HOME/nostro}"
+if [ -f "$HERE/chain/start.js" ]; then APP="$HERE/chain"; else APP="$NOSTRO_HOME/app/chain"; fi
+export NOSTRO_DATA="${NOSTRO_DATA:-$NOSTRO_HOME/data}"
+export NOSTRO_WALLET="${NOSTRO_WALLET:-$NOSTRO_HOME/wallet.json}"
+export NOSTRO_LAUNCHER=1
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "Nostro needs Node.js 22 or later, and it isn't installed. Get the LTS version from https://nodejs.org"
+  exit 1
+fi
+if [ ! -f "$APP/start.js" ]; then
+  echo "Nostro isn't installed in $NOSTRO_HOME. Install it with: curl -fsSL https://nostro-5x7.pages.dev/install.sh | sh"
+  exit 1
+fi
+mkdir -p "$NOSTRO_DATA"
+
+# Runs the node, and starts it again if it stops because of an error (not after Ctrl+C).
+run_node() {
+  trap 'stopping=1' INT TERM
+  stopping=0
+  while :; do
+    node "$APP/start.js" "$@"
+    code=$?
+    if [ "$code" -eq 0 ] || [ "$stopping" -eq 1 ] || [ "$code" -eq 130 ]; then exit 0; fi
+    # 2 means it crashed while running, and above 128 that something killed it. Anything else (1) means it couldn't
+    # start, like a port in use or a wrong address: the message above says why, and trying again wouldn't help.
+    if [ "$code" -ne 2 ] && [ "$code" -le 128 ]; then exit "$code"; fi
+    echo "The node stopped. It starts again in 10 seconds (Ctrl+C to quit)."
+    sleep 10 || exit 0
+  done
+}
+
+command="$1"
+[ $# -gt 0 ] && shift
+case "$command" in
+  mine) export NOSTRO_COMMAND=mine; run_node "$@" ;; # an address anywhere after mine; none: it offers your wallet
+  node) export NOSTRO_COMMAND=node NOSTRO_NO_OFFER=1; run_node "$@" ;;
+  wallet) exec node "$APP/wallet.js" "$@" ;;
+  tx) exec node "$APP/wallet.js" tx "$@" ;;
+  watch) exec node "$APP/watch.js" "$@" ;;
+  version|--version|-v) node -p "'nostro ' + require('$APP/package.json').version" ;;
+  help|--help|-h|'')
+    node "$APP/start.js" --help ;;
+  *)
+    echo "nostro doesn't know \"$command\". Run nostro help to see the commands." >&2
+    exit 1 ;;
+esac

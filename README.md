@@ -1,0 +1,182 @@
+# nostro-chain
+
+Nostro's own proof-of-work layer 1, where every payment needs two post-quantum signatures. This is the node, the
+miner, a command-line wallet and their tests, as they run on the public testnet `nostro-testnet-1`.
+
+```sh
+curl -fsSL https://nostro-5x7.pages.dev/install.sh | sh     # Mac and Linux (Windows: irm https://nostro-5x7.pages.dev/install.ps1 | iex)
+nostro mine <address>                            # mine testnet N (nostro wallet new makes an address)
+nostro node --public                             # or run a node that helps the network grow
+```
+
+**Testnet software.** Testnet N are for testing only. Links between nodes are not encrypted yet, and the code has
+had no outside review. See [SECURITY.md](SECURITY.md).
+
+Version 0.3.3. Node.js 22 or later, nothing else.
+
+New in 0.3.3:
+
+- **Terminal wallet.** Several named wallets, an overview of all of them, a send that shows the payment and follows
+  it into a block, `nostro tx <id>` to look up any payment and check both of its signatures on your own computer,
+  and `--json` on every command for scripts.
+- **Checkpoints.** The testnet's block ids at five heights are in the code. A node refuses any chain that differs
+  from them, however much work it carries.
+- **Faster catching up.** A new node asks for 16 blocks ahead of the one it is checking.
+- **More places.** A public node takes 64 nodes connecting in (`--places` changes it).
+- **Faucet limits survive a restart.** The node reads who had a gift today from the chain itself.
+
+## Two signatures on every payment
+
+Every payment is signed twice, with two different kinds of maths:
+
+- **ML-DSA-65** (FIPS 204), lattice-based.
+- **SLH-DSA-SHA2-128s** (FIPS 205), hash-based: its security rests on SHA-256 alone.
+
+A payment is valid only if both signatures are. Forging one means breaking both schemes at once. Both signatures
+cover the network name and its genesis id, so a payment signed for the testnet is invalid on any other network.
+
+An address is `0x` and 64 hex characters: the SHA-256 fingerprint of the account's first pair of public keys. It is
+Nostro's own chain, not EVM. An account can change both keys later and keep its address.
+
+## The testnet in numbers
+
+| | |
+|---|---|
+| Network | `nostro-testnet-1` |
+| Genesis id | `38f74b70e25d99ca9c8b857410015d122ef7fc38c3aea3b7a66c54f87e7828d1` |
+| Block time | 60 seconds, aimed for. Difficulty follows the last 90 blocks (LWMA), and eases for a block 20 minutes or more late |
+| Mining | Proof of work, scrypt (N=4096, r=8, p=1) |
+| Reward | 10 testnet N a block, spendable after 20 blocks |
+| Block size | 1 MB at most |
+| Payment sizes | 13,210 bytes with the public keys (an account's first payment), 11,258 bytes once the keys are on chain; key changes 13,206 or 15,158 |
+| Lowest fee | 0.0001 N for each 1,000 bytes. Blocks take the best fee per byte first, and every fee goes to the miner |
+| Confirmations | A connected node never rewrites more than 6 of its own blocks, so 7 confirmations are final |
+| Checkpoints | None yet: the testnet started from its own genesis on 8 December 2026 |
+| Ports | 4300 for other nodes, 4310 for the local API (it only listens on `127.0.0.1`) |
+| Seed node | None published yet: join a node you know with `--peer host:port` |
+
+The mainnet reward schedule (halvings every 2,102,400 blocks, then 2 N a block forever) is in the code as
+`MAINNET_REWARD` and tested, but the testnet doesn't use it. The full consensus rules are in
+[docs/protocol.md](docs/protocol.md).
+
+## Mine on the testnet
+
+You need Node.js 22 or later ([nodejs.org](https://nodejs.org), or `brew install node` on a Mac). Then, on a Mac or
+Linux:
+
+```sh
+curl -fsSL https://nostro-5x7.pages.dev/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://nostro-5x7.pages.dev/install.ps1 | iex
+```
+
+The installer checks your Node.js, downloads the release archive, prints its SHA-256 and refuses it if it doesn't
+match, and puts it in `~/nostro`. Open a new terminal, then make a wallet (it asks for a password of at least 16
+characters, which encrypts its keys) and start mining:
+
+```sh
+nostro wallet new
+nostro mine
+```
+
+`nostro mine` mines to your wallet; `nostro mine <address>` mines to any address. It joins the nodes you name with
+`--peer host:port` (no public seed address is published yet), mines with all cores but one (`nostro mine --threads 1` to use one), and keeps the chain in
+`~/nostro/data`. Ctrl+C stops it and the next start continues from there. If it stops because of an error, it starts
+again by itself after 10 seconds.
+
+In a terminal, mining shows a live screen right away, with a progress bar while it syncs: the Nostro mark, hashrate
+with a graph of the last 30 minutes, height, peers, difficulty, the expected time to your next block, payments
+waiting, N earned and spendable, the next reward to unlock, the block being mined, the newest blocks sliding into
+the chain, and a log where every block and event has its time. Blocks your node mined say **★ this node**; blocks
+from another node mining to the same address say **same address**. Add `--plain` for plain log lines (they're also
+used automatically under systemd or when the output goes to a file).
+
+Without `--peer`, a node has no one to talk to and mines a chain of its own that nobody else sees.
+
+```sh
+nostro wallet overview                # every wallet on this computer, with its balance
+nostro wallet balance                 # what you have, and what you can spend now
+nostro wallet send <address> <amount> # shows the payment, asks first, then follows it into a block
+nostro wallet receive                 # your address, with a QR code
+nostro wallet history                 # payments in and out, each with its id
+nostro tx <id>                        # one payment, with both signatures checked on your computer
+nostro wallet new --name savings      # a second wallet (nostro wallet list, nostro wallet use savings)
+nostro wallet export-backup --words   # your 24 backup words, to write down
+nostro watch                          # the live screen of a node that's already running
+```
+
+Add `--json` to any wallet command for output a script can read. Every command and option is in
+[chain/README.md](chain/README.md).
+
+The wallet works without a node of your own. When no node runs on this computer, or yours is still catching up,
+it asks the public testnet API at `https://nostro-5x7.pages.dev/api`. Your keys never leave your computer: every payment is signed
+here with both post-quantum signatures (ML-DSA-65 and SLH-DSA), and only the signed payment is sent.
+
+```sh
+nostro wallet restore                 # bring a wallet back from its 24 words
+nostro wallet balance --api public    # always ask the public testnet API
+nostro wallet balance --api 4310      # ask the node on this computer, on that API port
+```
+
+## Run a node
+
+A node that doesn't mine still helps the network grow: it keeps a full copy of the chain, checks every block and
+payment, and passes them on to other nodes. It needs no wallet:
+
+```sh
+nostro node --public
+```
+
+`--public` lets nodes on other computers connect to yours: open port 4300 (TCP) in your router or firewall. Without it,
+your node only connects out. The live screen shows peers, height, whether it's synced, the blocks it has passed on
+and uptime. A public node takes up to 64 nodes connecting in; `--places 200` raises that. On a server, run it
+under systemd so it starts again after a reboot.
+
+### Without the installer
+
+The same code runs straight from the release archive, with nothing to install:
+
+```sh
+curl -fsSLO https://nostro-5x7.pages.dev/dl/nostro-cli.tgz && tar xzf nostro-cli.tgz
+cd nostro/app/chain
+node wallet.js new
+node start.js --mine <your address>
+```
+
+The testnet is the default. Check a node with `curl -s http://127.0.0.1:4310/api/status`:
+`network` must be `nostro-testnet-1`, `genesis` must be the id above, and `synced` turns `true` once it has caught up.
+
+To let other nodes connect to yours, add `--public` and open port 4300. Every option, the wallet commands and the API
+routes are listed in [chain/README.md](chain/README.md). To try it on one computer without the testnet, add
+`--network local` (5-second blocks on a private local network).
+
+## Run the tests
+
+From the repository folder:
+
+```sh
+npm test
+```
+
+154 tests, about 9 minutes. They cover the payment formats and both signatures, NIST's ACVP known answers for
+ML-DSA-65 and SLH-DSA-SHA2-128s, fuzzed payments, blocks and peer messages, replay across networks, double spends,
+reorganisations and the private-miner attack, difficulty, fees, the faucet, the API, the wallet commands, several
+nodes talking to each other on this computer (splits, bans, connection limits, a miner that is cut off and rejoins),
+checkpoints, catching up from a far-away node, the command line, and the live screen. The node tests use ports 4300
+to 4400 on `127.0.0.1`, so stop a local node first.
+
+## Layout
+
+- `chain/`: the node (`start.js`), wallet (`wallet.js`), live screen (`watch.js`), consensus code and tests.
+- `nostro`, `nostro.cmd`: the `nostro` command for Mac and Linux, and for Windows.
+- `vendor/`: the signature and hash code, copied unchanged from Paul Miller's noble libraries (MIT). See
+  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+- `docs/protocol.md`: the consensus rules.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

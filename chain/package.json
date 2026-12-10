@@ -1,0 +1,14 @@
+{
+  "name": "nostro-chain",
+  "version": "0.3.3",
+  "private": true,
+  "description": "Nostro's own proof-of-work blockchain, where every payment needs two post-quantum signatures. A test version.",
+  "author": "Nostro",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\""
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "nostro-chain",
+  "version": "0.3.3",
+  "description": "Nostro's own proof-of-work layer 1, where every payment needs two post-quantum signatures (ML-DSA-65 and SLH-DSA-SHA2-128s). Testnet software.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "Nostro",
+  "homepage": "https://nostro-5x7.pages.dev",
+  "scripts": {
+    "start": "node chain/start.js --network testnet",
+    "test": "node --test --test-concurrency=1 \"chain/test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
